@@ -22,6 +22,39 @@ function restore(data){
   if(['system','light','dark'].includes(data.theme))state.theme=data.theme;
   revision=data.revision||'';dirty=!!data.dirty;
 }
+// Run after local/cloud reconciliation, once legacy template indexes have become IDs.
+function repairStarterCopies(){
+  const nameKey=name=>name.toLowerCase().replace(/[\s+–—-]+/g,' ');
+  const aliases=new Map();
+  for(const starter of starterTemplates){
+    const group=state.templates.filter(t=>nameKey(t.name)===nameKey(starter.name));
+    if(group.length<2)continue;
+    const signatures=new Map();
+    const filled=group.filter(t=>t.exercises.length);
+    for(const t of group){
+      if(!t.exercises.length&&t.weekday===starter.weekday&&filled.length)continue;
+      const signature=JSON.stringify([t.weekday,t.exercises.map(e=>[e.name,e.sets,e.reps,e.rir])]);
+      const first=signatures.get(signature);
+      if(first&&first!==t.id)aliases.set(t.id,first);
+      else signatures.set(signature,t.id);
+    }
+    const candidates=filled.filter(t=>!aliases.has(t.id));
+    if(candidates.length){
+      const target=candidates.find(t=>t.weekday===starter.weekday)||candidates[0];
+      for(const t of group){
+        if(t.exercises.length||t.weekday!==starter.weekday)continue;
+        if(candidates.length>1&&state.sessions.some(x=>x.templateId===t.id))continue;
+        aliases.set(t.id,target.id);
+      }
+    }
+  }
+  if(!aliases.size)return;
+  state.templates=state.templates.filter(t=>!aliases.has(t.id));
+  for(const session of state.sessions){
+    if(aliases.has(session.templateId))session.templateId=aliases.get(session.templateId);
+  }
+  dirty=true;
+}
 function saveLocal(){
   const data=JSON.stringify({...snapshot(),dirty,revision});
   try{localStorage.setItem(STORAGE_KEY,data);if(owner)localStorage.setItem("train-migrated","1")}catch{toast('Нет места. Сохрани копию JSON')}
@@ -63,15 +96,17 @@ async function boot(){
       if(keys.some(k=>!pieces[k]))throw Error('incomplete');
       const remote=JSON.parse(keys.map(k=>pieces[k]).join(''));
       if(local&&(dirty||!revision)){
-        const ids=new Set(local.sessions.map(x=>x.id)),programs=new Set(local.templates.map(x=>x.id));
-        remote.sessions=[...local.sessions,...remote.sessions.filter(x=>!ids.has(x.id))];
-        remote.templates=[...local.templates,...remote.templates.filter(x=>!programs.has(x.id))];
+        const ids=new Set(state.sessions.map(x=>x.id)),programs=new Set(state.templates.map(x=>x.id));
+        const other=normalizeTemplates(remote.templates);
+        remote.sessions=[...state.sessions,...normalizeSessions(remote.sessions,other).filter(x=>!ids.has(x.id))];
+        remote.templates=[...state.templates,...other.filter(x=>!programs.has(x.id))];
         if(local.resume)Object.assign(remote,{resume:local.resume,restEnd:local.restEnd,restSessionId:local.restSessionId});
         remote.dirty=true;
       }
       restore({...remote,revision:meta.revision});
     }else if(!meta&&local){revision='';dirty=true}
   }catch{toast('Облако недоступно. Проверь копию')}
+  repairStarterCopies();
   ready=true;
   if(local||revision)saveLocal();
   render();sync();watchRest();recoverNotices();

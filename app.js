@@ -277,11 +277,24 @@ function tick(){
 }
 setInterval(tick,500);
 
-async function timerAPI(action,id,end=0){
-  if(!telegram?.initData||!id)return;
-  try{
-    const res=await fetch(VISIT_ENDPOINT,{method:'POST',headers:{'content-type':'application/json'},keepalive:true,body:JSON.stringify({initData:telegram.initData,action,id,end})});
-    if(!res.ok&&action!=='due')throw Error();
-  }catch{toast('Нет связи с ботом')}
+let lastRecovery=0;
+function recoverNotices(){
+  if(!telegram?.initData||Date.now()-lastRecovery<10000)return;
+  lastRecovery=Date.now();
+  const completed=state.sessions.filter(s=>s.done).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt)).slice(0,100).map(s=>s.id);
+  timerAPI('recover','history',0,completed);
 }
+async function timerAPI(action,id,end=0,completed){
+  if(!telegram?.initData||!id)return;
+  const attempts=action==='finish'||action==='recover'?3:1;
+  for(let n=0;n<attempts;n++){
+    try{
+      const res=await fetch(VISIT_ENDPOINT,{method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},keepalive:true,body:JSON.stringify({initData:telegram.initData,action,id,end,completed})});
+      if(res.ok){await res.text();return}
+      if(res.status===401)return;
+    }catch{}
+    if(n+1<attempts)await new Promise(resolve=>setTimeout(resolve,1500*(n+1)));
+  }
+}
+window.addEventListener('online',()=>{lastRecovery=0;if(ready)recoverNotices()});
 boot().catch(()=>{app.textContent='Ошибка загрузки. Открой TrainApp заново'});

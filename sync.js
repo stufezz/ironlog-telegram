@@ -74,7 +74,7 @@ async function boot(){
   }catch{toast('Облако недоступно. Проверь копию')}
   ready=true;
   if(local||revision)saveLocal();
-  render();sync();watchRest();
+  render();sync();watchRest();recoverNotices();
 }
 function watchRest(){
   clearTimeout(restJob);
@@ -82,7 +82,7 @@ function watchRest(){
   const end=state.restEnd;
   restJob=setTimeout(()=>{if(state.restEnd===end)tick()},Math.max(0,end-Date.now()));
 }
-function resumeApp(){if(!ready)return;tick();sync()}
+function resumeApp(){if(!ready)return;tick();sync();recoverNotices()}
 document.addEventListener('visibilitychange',()=>document.hidden?sync():resumeApp());
 window.addEventListener('pageshow',resumeApp);
 window.addEventListener('pagehide',()=>{if(ready)sync()});

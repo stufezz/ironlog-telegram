@@ -50,12 +50,18 @@
     .volume{font-size:13px;display:grid;grid-template-columns:66px 1fr auto;margin-top:10px}.volume i{height:7px;border-radius:6px;background:var(--muted)}.volume:last-child i{background:#3bd67b}
     .entry{padding:0;overflow:hidden}.entry button{border:0;background:transparent;padding:14px;color:var(--ink);font-weight:600}.entry .stats{border-top:1px solid var(--line);width:100%;font-size:14px}
     .setrow input::placeholder{color:var(--muted);opacity:.72}.screen,.modal{overscroll-behavior:contain}.exercise h2{overflow-wrap:anywhere;min-width:0}
-  </style>
+  .exercise-search,.result-cap,.exercise-result summary{display:flex;align-items:center;gap:12px}.exercise-search{padding:14px 15px;border-radius:17px;font-size:17px;font-weight:550}.exercise-search svg{stroke:var(--muted);stroke-width:2;fill:none;width:21px}#clearSearch{margin-left:auto;background:#909195;color:#212225;border-radius:50%;width:18px;height:18px;font:700 15px/17px Arial;text-align:center}.result-cap{justify-content:space-between;margin:22px 2px 13px}#exerciseResults small{font-size:13px;color:var(--muted)}details.exercise-result{padding:0;border-radius:21px;margin-bottom:10px}.exercise-result summary{padding:13px 17px;cursor:pointer}.exercise-result summary::-webkit-details-marker{display:none}.exercise-result summary b{font-size:16px}.exercise-result summary small{display:block;font-size:12px;margin-top:5px}.exercise-result summary strong{margin-left:auto;font-size:16px}.exercise-result summary i{border:solid var(--muted);border-width:0 1.8px 1.8px 0;width:8px;height:8px;transform:rotate(-45deg)}details[open] i{transform:rotate(45deg)}.result-sets{border-top:1px solid var(--line);margin:0 17px;padding:10px 0 14px}.set-line{display:grid;grid-template-columns:1fr 1fr 1fr .6fr;text-align:right;font-size:15px;font-weight:600;line-height:30px;font-variant-numeric:tabular-nums}.set-line span:first-child{text-align:left;color:var(--muted)}.set-line:first-child{color:var(--muted);font-size:11px;letter-spacing:1px;line-height:24px}
+.exercise-search input{flex:1;min-width:0;background:none;color:inherit;font:inherit;outline:none;border:none;padding:0}
+.exercise-search:focus-within{border-color:var(--muted)}
+#clearSearch{appearance:none;-webkit-appearance:none;border:0;padding:0;position:relative;flex:none}#clearSearch:before{content:'';position:absolute;inset:-12px}
+.exercise-result summary{list-style:none}.exercise-result summary div{min-width:0;overflow-wrap:anywhere}
+.exercise-result summary strong,.exercise-result summary i{flex:none}
+</style>
 </head>
 <body>
 <main class="phone" id="phone"><div class="network"></div><div id="app"></div></main>
 <script src="./workout.js?v=7"></script>
 <script src="./sync.js?v=8"></script>
-<script src="./app.js?v=9"></script>
+<script src="./app.js?v=10"></script>
 </body>
 </html>

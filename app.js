@@ -143,6 +143,48 @@ function session(){
 }
 
 function historyProgramKey(session){return session.templateId?`template:${session.templateId}`:`name:${session.name.toLowerCase()}`}
+function bindExerciseSearch(){
+  const input=$('#exerciseSearch');
+  if(!input)return;
+  const clear=$('#clearSearch'),results=$('#exerciseResults'),normal=$('#normalHistory');
+  const norm=name=>keyName(name).replace(/\s+/g,' ');
+  const completed=state.sessions.filter(s=>s.done).sort((a,b)=>b.date.localeCompare(a.date)||String(b.completedAt).localeCompare(String(a.completedAt)));
+  function update(){
+    const query=norm(input.value);
+    clear.hidden=!input.value;
+    normal.hidden=!!query;
+    results.hidden=!query;
+    if(!query){results.innerHTML='';return}
+    const matches=[];
+    const names=new Set();
+    let count=0;
+    for(const session of completed){
+      const groups=new Map();
+      for(const exercise of session.exercises){
+        const name=norm(exercise.name);
+        if(!name.includes(query))continue;
+        const sets=exercise.sets.filter(set=>set.done);
+        if(!sets.length)continue;
+        if(!groups.has(name))groups.set(name,{name:exercise.name,sets:[]});
+        groups.get(name).sets.push(...sets);
+        names.add(name);
+      }
+      if(groups.size)count++;
+      for(const group of groups.values())matches.push({session,...group});
+    }
+    const row=values=>'<div class="set-line">'+values.map(v=>'<span>'+v+'</span>').join('')+'</div>';
+    const cards=matches.map(({session,name,sets},i)=>{
+      const best=sets.reduce((a,b)=>b.weight>a.weight||b.weight===a.weight&&b.reps>a.reps?b:a);
+      const date=ruDate(dateFromISO(session.date),{day:'numeric',month:'long',...(session.date.slice(0,4)!==todayISO().slice(0,4)?{year:'numeric'}:{})});
+      const label=names.size>1||norm(name)!==query?escapeHTML(name)+' · ':'';
+      return '<details class="card exercise-result" '+(i===0?'open':'')+'><summary><div><b>'+escapeHTML(date)+'</b><small>'+label+escapeHTML(session.name)+'</small></div><strong>'+kg(best.weight)+' × '+best.reps+'</strong><i></i></summary><div class="result-sets">'+row(['ПОДХОД','КГ','ПОВТ','RIR'])+sets.map((set,index)=>row([set.number||index+1,set.weight.toLocaleString('ru-RU'),set.reps,set.rir])).join('')+'</div></details>';
+    });
+    results.innerHTML='<div class="result-cap"><div class="eyebrow">По датам</div><small>'+count+' '+workoutWord(count)+'</small></div>'+(cards.join('')||'<div class="card empty">Нет выполненных подходов. Попробуй другое название.</div>');
+  }
+  input.oninput=update;
+  clear.onclick=()=>{input.value='';update();input.focus()};
+  input.onkeydown=e=>{if(e.key==='Escape')clear.click();if(e.key==='Enter')input.blur()};
+}
 function history(){
   let done=state.sessions.filter(session=>session.done).sort((a,b)=>String(b.completedAt||b.date).localeCompare(String(a.completedAt||a.date))),programs=[];
   done.forEach(session=>{let key=historyProgramKey(session);if(!programs.some(program=>program.key===key))programs.push({key,name:session.name})});
@@ -151,7 +193,7 @@ function history(){
   if(!names.includes(state.chartExercise))state.chartExercise=names[0]??null;
   let rows=done.map(session=>{let index=state.sessions.indexOf(session),date=dateFromISO(session.date);return `<article class="card entry"><button class="history-row openHistory" data-session="${index}"><span class="datebox">${date.getDate()}<small>${ruDate(date,{month:'short'}).replace('.','').toUpperCase()}</small></span><span><b>${escapeHTML(session.name)}</b><span class="history-meta"><span class="muted">${countDone(session)} подходов · ${Math.floor(session.durationSeconds/60)} мин</span>${effortBadge(session.effort)}</span></span><span class="open-arrow">›</span></button><button class="stats" data-stats="${index}">Статистика</button></article>`}).join('');
   let recentHeader=done.length?`<button class="section section-toggle" id="toggleRecent"><span>ПОСЛЕДНИЕ ТРЕНИРОВКИ</span><span>${state.recentHistoryExpanded?'Свернуть⌃':'Развернуть⌄'}</span></button>`:'<div class="section">ПОСЛЕДНИЕ ТРЕНИРОВКИ</div>';
-  return `<section class="screen">${header('ПРОГРЕСС','История')}<div class="card metric-grid"><div class="metric-big"><b>${done.length}</b><span class="muted">${workoutWord(done.length)}</span></div></div><button class="card file-export" id="openFiles"><span class="file-box">⇩</span><span><b>ФАЙЛЫ И РЕЗЕРВНАЯ КОПИЯ</b><small class="muted">JSON, CSV и восстановление данных</small></span><span class="share-arrow">›</span></button>${programs.length?weightProgress(programs,names,programSessions):''}${recentHeader}${state.recentHistoryExpanded?rows:''}${rows?'':'<div class="card empty">Заверши первую тренировку — здесь появится история и график прогресса.</div>'}</section>${nav('history')}`;
+  return `<section class="screen">${header('ПРОГРЕСС','История')}<div class="card exercise-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6"/></svg><input id="exerciseSearch" placeholder="Поиск по упражнениям" aria-label="Поиск по упражнениям" autocomplete="off" enterkeyhint="search"><button id="clearSearch" aria-label="Очистить поиск" hidden>×</button></div><div id="exerciseResults" hidden></div><div id="normalHistory"><button class="card file-export" id="openFiles"><span class="file-box">⇩</span><span><b>ФАЙЛЫ И РЕЗЕРВНАЯ КОПИЯ</b><small class="muted">JSON, CSV и восстановление данных</small></span><span class="share-arrow">›</span></button>${programs.length?weightProgress(programs,names,programSessions):''}${recentHeader}${state.recentHistoryExpanded?rows:''}${rows?'':'<div class="card empty">Заверши первую тренировку — здесь появится история и график прогресса.</div>'}</div></section>${nav('history')}`;
 }
 function weightProgress(programs,names,sessions){
   let selected=state.chartExercise,program=programs.find(item=>item.key===state.chartProgram),points=sessions.map((session,index)=>{let exercise=session.exercises.find(item=>item.name===selected),sets=exercise?.sets.filter(set=>set.done||Number(set.weight)>0)??[];return sets.length?{weight:Math.max(...sets.map(set=>Number(set.weight)||0)),label:`#${index+1}`}:null}).filter(Boolean),weights=points.map(point=>point.weight),latest=weights.at(-1)??0,delta=weights.length>1?latest-weights.at(-2):0,rawMin=Math.min(...weights),rawMax=Math.max(...weights),min=rawMin===rawMax?Math.max(0,rawMin-5):rawMin,max=rawMin===rawMax?rawMax+5:rawMax,range=Math.max(1,max-min),coords=points.map((point,index)=>({x:points.length===1?160:18+index*(284/(points.length-1)),y:145-((point.weight-min)/range)*112,...point})),polyline=coords.map(point=>`${point.x},${point.y}`).join(' ');
@@ -194,7 +236,7 @@ function bind(){
   $('#toggleWeight')?.addEventListener('click',()=>{state.weightProgressExpanded=!state.weightProgressExpanded;render()});
   $('#toggleRecent')?.addEventListener('click',()=>{state.recentHistoryExpanded=!state.recentHistoryExpanded;render()});
   document.querySelectorAll("[data-stats]").forEach(b=>b.onclick=()=>showReport(state.sessions[+b.dataset.stats]));
-  bindChart();bindSession();
+  bindExerciseSearch();bindChart();bindSession();
   $('#stopRest')?.addEventListener('click',stopRestTimer);
 }
 

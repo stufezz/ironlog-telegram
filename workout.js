@@ -39,7 +39,7 @@ function showReport(s,automatic=false){
   const stats=automatic?'':'<div class="eyebrow">Итоги тренировки</div><h2>'+escapeHTML(s.name)+'</h2>'+ruDate(dateFromISO(s.date),{day:'numeric',month:'long',year:'numeric'})+' '+effortBadge(s.effort)+'<div class="card metrics">'+metrics.map(([label,n])=>'<div><small class="muted">'+label+'</small><b>'+n+'</b></div>').join('')+'</div>'+comparison;
   const dialog=document.createElement('dialog');
   dialog.className='report';
-  dialog.innerHTML='<div class="report-scroll">'+stats+(rows?'<h3>Личные рекорды</h3>'+rows:'')+'</div><button class="primary full">Готово</button>';
+  dialog.innerHTML='<div class="report-scroll">'+stats+(rows?'<h3>'+(automatic?'Новый личный рекорд':'Личные рекорды')+'</h3>'+rows:'')+'</div><button class="primary full">Готово</button>';
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   dialog.querySelector('button').onclick=()=>dialog.close();

@@ -244,7 +244,7 @@ function closeSession(){state.screen=state.active?.done?'history':'home';persist
 function confirmRemoveCalendar(index){let session=state.sessions[index];app.insertAdjacentHTML('beforeend',confirmModal('Убрать тренировку с этого дня?','Сохранённая программа останется доступна, а история не изменится.','УБРАТЬ','confirmRemove'));$('#cancelConfirm').onclick=()=>$('.modal').remove();$('#confirmRemove').onclick=()=>{state.sessions.splice(index,1);if(state.restSessionId===session.id)stopRestTimer();if(state.active===session)state.active=null;persist();$('.modal').remove();render();toast('Тренировка убрана с этого дня')}}
 function confirmModal(title,message,action,id){return `<div class="modal" style="display:grid;align-content:center"><div class="card confirm-card"><div class="eyebrow">ПОДТВЕРЖДЕНИЕ</div><h2>${title}</h2><p class="muted" style="font-size:13px;margin-bottom:20px">${message}</p><div class="row gap"><button class="iconbtn" id="cancelConfirm" style="flex:1;width:auto">Отмена</button><button class="primary" id="${id}" style="flex:1;background:#e33d4f;color:white">${action}</button></div></div></div>`}
 function confirmFinish(){app.insertAdjacentHTML('beforeend',`<div class="modal" style="display:grid;align-content:center"><div class="card confirm-card"><div class="eyebrow">КАК ПРОШЛА ТРЕНИРОВКА?</div><h2>Выбери общую сложность</h2><p class="muted" style="font-size:13px;margin-bottom:20px">Отмечено подходов: ${countDone(state.active)}.</p><div class="effort-options">${effortOptions.map(effort=>`<button data-finish-effort="${effort.value}" class="${effort.value}"><span>${effort.icon}</span><b>${effort.title}</b></button>`).join('')}</div><button class="iconbtn" id="cancelConfirm" style="width:100%;margin-top:12px">Отмена</button></div></div>`);$('#cancelConfirm').onclick=()=>$('.modal').remove();document.querySelectorAll('[data-finish-effort]').forEach(button=>button.onclick=()=>finishWorkout(button.dataset.finishEffort))}
-function finishWorkout(effort){let session=state.active;session.durationSeconds=sessionDuration(session);session.done=true;session.completedAt=new Date().toISOString();session.effort=effort;state.sessionOpenedAt=Date.now();if(state.restSessionId===session.id)stopRestTimer(false);timerAPI('finish',session.id);state.editingCompleted=false;state.screen='history';persist();$('.modal')?.remove();render();sync();showReport(session,true)}
+function finishWorkout(effort){let session=state.active;if(!session||session.done)return;session.durationSeconds=sessionDuration(session);session.done=true;session.completedAt=new Date().toISOString();session.effort=effort;finishNotices(session.id);state.sessionOpenedAt=Date.now();if(state.restSessionId===session.id)stopRestTimer(false);state.editingCompleted=false;state.screen='history';persist();$('.modal')?.remove();render();sync();showReport(session,true)}
 function confirmDeleteCompleted(){app.insertAdjacentHTML('beforeend',confirmModal('Удалить эту тренировку?','Запись исчезнет из истории и графика. Программа останется.','УДАЛИТЬ','confirmDelete'));$('#cancelConfirm').onclick=()=>$('.modal').remove();$('#confirmDelete').onclick=()=>{let index=state.sessions.indexOf(state.active);if(index>=0)state.sessions.splice(index,1);state.active=null;state.screen='history';persist();render();toast('Тренировка удалена')}}
 function confirmDeleteExercise(index){app.insertAdjacentHTML('beforeend',confirmModal('Удалить упражнение?','Все его подходы исчезнут из этой тренировки.','УДАЛИТЬ','confirmExerciseDelete'));$('#cancelConfirm').onclick=()=>$('.modal').remove();$('#confirmExerciseDelete').onclick=()=>{state.active.exercises.splice(index,1);persist();$('.modal').remove();render();toast('Упражнение удалено')}}
 
@@ -277,6 +277,24 @@ function tick(){
 }
 setInterval(tick,500);
 
+const pendingFinishes=new Set();
+async function finishNotices(id){
+  if(!telegram?.initData)return;
+  pendingFinishes.add(id);
+  const verify=()=>timerAPI('recover','history',0,[id]);
+  setTimeout(verify,2000);
+  const ok=await timerAPI('finish',id);
+  if(ok)pendingFinishes.delete(id);
+  else if(await verify())pendingFinishes.delete(id);
+}
+function flushFinishes(){
+  if(!telegram?.initData||!navigator.sendBeacon)return;
+  for(const id of pendingFinishes){
+    try{navigator.sendBeacon(VISIT_ENDPOINT,JSON.stringify({initData:telegram.initData,action:'finish',id}))}catch{}
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushFinishes()});
+window.addEventListener('pagehide',flushFinishes);
 let lastRecovery=0;
 function recoverNotices(){
   if(!telegram?.initData||Date.now()-lastRecovery<10000)return;
@@ -290,11 +308,11 @@ async function timerAPI(action,id,end=0,completed){
   for(let n=0;n<attempts;n++){
     try{
       const res=await fetch(VISIT_ENDPOINT,{method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},keepalive:true,body:JSON.stringify({initData:telegram.initData,action,id,end,completed})});
-      if(res.ok){await res.text();return}
+      if(res.ok){if(action==='start'){await res.text();return true}return (await res.json()).ok===true}
       if(res.status===401)return;
     }catch{}
     if(n+1<attempts)await new Promise(resolve=>setTimeout(resolve,1500*(n+1)));
   }
 }
-window.addEventListener('online',()=>{lastRecovery=0;if(ready)recoverNotices()});
+window.addEventListener('online',()=>{lastRecovery=0;if(ready){recoverNotices();sync()}});
 boot().catch(()=>{app.textContent='Ошибка загрузки. Открой TrainApp заново'});
